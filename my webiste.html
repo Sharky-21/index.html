@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>MiniFun — web toys & experiments</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#7c3aed;--muted:#94a3b8;--glass: rgba(255,255,255,0.03)}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial; background:linear-gradient(180deg,#071226 0%, #081427 40%);color:#e6eef8;min-height:100vh;display:flex;flex-direction:column}
+    header{padding:18px 22px;display:flex;align-items:center;gap:16px}
+    .logo{width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,var(--accent),#06b6d4);display:flex;align-items:center;justify-content:center;font-weight:700;color:white}
+    h1{font-size:18px;margin:0}
+    p.lead{color:var(--muted);margin:0;font-size:13px}
+
+    main{display:grid;grid-template-columns:260px 1fr;gap:20px;padding:20px}
+    nav{background:var(--card);border-radius:12px;padding:12px;height:calc(100vh - 120px);overflow:auto}
+    .toy{background:var(--glass);padding:10px;border-radius:10px;margin-bottom:10px;cursor:pointer;display:flex;align-items:center;gap:10px}
+    .toy:hover{background:rgba(255,255,255,0.04)}
+    .toy .title{font-weight:600}
+    .toy .desc{font-size:12px;color:var(--muted)}
+
+    section.workspace{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:12px;padding:18px;min-height:60vh}
+    .toolbar{display:flex;gap:8px;align-items:center;margin-bottom:12px}
+    .btn{background:transparent;border:1px solid rgba(255,255,255,0.05);padding:8px 10px;border-radius:8px;color:var(--muted);cursor:pointer}
+    .btn.primary{border-color:transparent;background:linear-gradient(90deg,var(--accent),#06b6d4);color:white}
+
+    .canvas{background:linear-gradient(90deg, rgba(255,255,255,0.01), rgba(255,255,255,0.02));border-radius:10px;padding:12px;min-height:420px;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}
+    footer{padding:12px 20px;color:var(--muted);font-size:13px}
+
+    /* Responsive */
+    @media (max-width:900px){main{grid-template-columns:1fr;}
+      nav{height:auto;display:flex;overflow:auto;padding-bottom:8px}
+      .canvas{min-height:360px}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="logo">MF</div>
+    <div>
+      <h1>MiniFun</h1>
+      <p class="lead">A tiny collection of web toys — click a tile to launch an experiment.</p>
+    </div>
+  </header>
+
+  <main>
+    <nav id="toyList" aria-label="toy list">
+      <!-- toys inserted by JS -->
+    </nav>
+
+    <section class="workspace">
+      <div class="toolbar">
+        <button id="resetBtn" class="btn">Reset</button>
+        <button id="randomBtn" class="btn">Random</button>
+        <div style="flex:1"></div>
+        <span class="btn" id="aboutBtn">About</span>
+      </div>
+
+      <div id="canvas" class="canvas">
+        <div style="text-align:center;max-width:60ch;color:var(--muted);">
+          <h2 style="margin:0 0 8px 0;color:#cfe9ff">Welcome — pick a toy on the left</h2>
+          <div>Small experiments: particle clicks, audio toy, color mixer, and a tiny endless runner game.</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>Made with ❤️ — MiniFun. Press <kbd>R</kbd> to reset the current toy, <kbd>Space</kbd> to pause some toys.</footer>
+
+  <script>
+  // --- Toy registry ---
+  const toys = [
+    {
+      id: 'particles',
+      title: 'Click Particles',
+      desc: 'Click to spawn colorful particles that fly and fade.'
+    },
+    {
+      id: 'soundpad',
+      title: 'Sound Pad',
+      desc: 'Play synth notes with keys or clicking pads.'
+    },
+    {
+      id: 'colormixer',
+      title: 'Color Mixer',
+      desc: 'Drag sliders to mix colors and copy hex.'
+    },
+    {
+      id: 'runner',
+      title: 'Tiny Runner',
+      desc: 'Simple endless runner — press space to jump.'
+    }
+  ];
+
+  const toyListEl = document.getElementById('toyList');
+  const canvas = document.getElementById('canvas');
+  let currentToy = null;
+
+  toys.forEach(t => {
+    const el = document.createElement('div');
+    el.className = 'toy';
+    el.tabIndex = 0;
+    el.innerHTML = `<div style="width:34px;height:34px;border-radius:8px;background:linear-gradient(135deg,#7c3aed,#06b6d4);display:flex;align-items:center;justify-content:center;font-weight:700">${t.title[0]}</div>
+      <div>
+        <div class="title">${t.title}</div>
+        <div class="desc">${t.desc}</div>
+      </div>`;
+    el.addEventListener('click', ()=> loadToy(t.id));
+    el.addEventListener('keypress', (e)=>{ if(e.key==='Enter') loadToy(t.id) });
+    toyListEl.appendChild(el);
+  });
+
+  document.getElementById('resetBtn').addEventListener('click', ()=> { if(currentToy && currentToy.reset) currentToy.reset(); });
+  document.getElementById('randomBtn').addEventListener('click', ()=> { const id = toys[Math.floor(Math.random()*toys.length)].id; loadToy(id); });
+  document.getElementById('aboutBtn').addEventListener('click', ()=> alert('MiniFun — small interactive web experiments. Built as a single-file demo.'));
+
+  // keyboard shortcuts
+  window.addEventListener('keydown', (e)=>{
+    if(e.key.toLowerCase()==='r') { if(currentToy && currentToy.reset) currentToy.reset(); }
+    if(e.code==='Space') { if(currentToy && currentToy.toggle) currentToy.toggle(); e.preventDefault(); }
+  });
+
+  // --- Toy implementations ---
+  function clearCanvas(){ canvas.innerHTML = ''; }
+
+  // 1) Particles
+  function createParticlesToy(){
+    const ctxEl = document.createElement('canvas');
+    ctxEl.style.width = '100%'; ctxEl.style.height = '100%';
+    canvas.appendChild(ctxEl);
+    const ctx = ctxEl.getContext('2d');
+    let W, H, DPR;
+    function resize(){ DPR = window.devicePixelRatio || 1; W = ctxEl.clientWidth; H = ctxEl.clientHeight; ctxEl.width = Math.floor(W*DPR); ctxEl.height = Math.floor(H*DPR); ctx.scale(DPR,DPR);}    
+    window.addEventListener('resize', resize);
+    resize();
+
+    const particles = [];
+    function spawn(x,y){
+      for(let i=0;i<24;i++){
+        particles.push({x,y,vx:(Math.random()-0.5)*6, vy:(Math.random()-1.5)*6, size:Math.random()*6+2, life:80+Math.random()*40, hue: Math.floor(Math.random()*360)});
+      }
+    }
+
+    ctxEl.addEventListener('click', (e)=>{
+      const rect = ctxEl.getBoundingClientRect();
+      spawn(e.clientX - rect.left, e.clientY - rect.top);
+    });
+
+    let raf = null;
+    function frame(){
+      ctx.clearRect(0,0,W,H);
+      for(let i=particles.length-1;i>=0;i--){
+        const p = particles[i];
+        p.x += p.vx; p.y += p.vy; p.vy += 0.12; p.life -= 1;
+        ctx.beginPath();
+        ctx.fillStyle = `hsla(${p.hue},80%,60%,${Math.max(0,p.life/120)})`;
+        ctx.arc(p.x,p.y,p.size,0,Math.PI*2);
+        ctx.fill();
+        if(p.life<=0 || p.y>H+50) particles.splice(i,1);
+      }
+      raf = requestAnimationFrame(frame);
+    }
+
+    frame();
+
+    return {
+      reset(){ particles.length = 0; },
+      destroy(){ cancelAnimationFrame(raf); window.removeEventListener('resize', resize); canvas.removeChild(ctxEl); },
+      toggle(){ /* no-op */ }
+    }
+  }
+
+  // 2) Sound pad (WebAudio)
+  function createSoundPad(){
+    const container = document.createElement('div');
+    container.style.display='flex'; container.style.flexDirection='column'; container.style.gap='12px'; container.style.width='100%';
+    const row = document.createElement('div'); row.style.display='flex'; row.style.gap='8px';
+    const info = document.createElement('div'); info.textContent = 'Press keys A S D F G to play notes.'; info.style.color='var(--muted)';
+    container.appendChild(info);
+
+    const pads = ['C4','D4','E4','F4','G4'];
+    pads.forEach((p,i)=>{
+      const b = document.createElement('button');
+      b.textContent = p; b.className='btn'; b.style.minWidth='70px';
+      b.addEventListener('click', ()=> playNote(i));
+      row.appendChild(b);
+    });
+    container.appendChild(row);
+
+    canvas.appendChild(container);
+
+    let ctxAudio = null;
+    function ensureAudio(){ if(!ctxAudio){ ctxAudio = new (window.AudioContext || window.webkitAudioContext)(); } }
+    function playNote(index){ ensureAudio(); const now = ctxAudio.currentTime; const o = ctxAudio.createOscillator(); const g = ctxAudio.createGain(); o.type='sine'; const freqs = [261.63,293.66,329.63,349.23,392.00]; o.frequency.value = freqs[index]; g.gain.value=0.0001; o.connect(g); g.connect(ctxAudio.destination); o.start(now); g.gain.exponentialRampToValueAtTime(0.12, now+0.01); g.gain.exponentialRampToValueAtTime(0.0001, now+1.2); o.stop(now+1.3);
+    }
+
+    function keyHandler(e){ const map = {'a':0,'s':1,'d':2,'f':3,'g':4}; const k = e.key.toLowerCase(); if(map[k]!==undefined) playNote(map[k]); }
+    window.addEventListener('keydown', keyHandler);
+
+    return {
+      reset(){ /* nothing to reset */ },
+      destroy(){ window.removeEventListener('keydown', keyHandler); if(ctxAudio) try{ctxAudio.close()}catch(e){} },
+      toggle(){ /* play/pause not applicable */ }
+    }
+  }
+
+  // 3) Color Mixer
+  function createColorMixer(){
+    const wrap = document.createElement('div'); wrap.style.display='flex'; wrap.style.gap='16px'; wrap.style.alignItems='center'; wrap.style.width='100%';
+    const preview = document.createElement('div'); preview.style.width='48%'; preview.style.height='260px'; preview.style.borderRadius='8px'; preview.style.boxShadow='inset 0 0 40px rgba(0,0,0,0.4)';
+    const controls = document.createElement('div'); controls.style.flex='1'; controls.style.display='flex'; controls.style.flexDirection='column'; controls.style.gap='8px';
+
+    const sliders = ['R','G','B'];
+    const state = {r:120,g:80,b:200};
+    sliders.forEach(ch => {
+      const row = document.createElement('div'); row.style.display='flex'; row.style.alignItems='center'; row.style.gap='8px';
+      const label = document.createElement('div'); label.textContent = ch; label.style.width='24px';
+      const input = document.createElement('input'); input.type='range'; input.min=0; input.max=255; input.value = state[ch.toLowerCase()]; input.style.flex='1';
+      const val = document.createElement('div'); val.style.width='42px'; val.style.textAlign='right'; val.textContent = input.value;
+      input.addEventListener('input', ()=>{ state[ch.toLowerCase()] = +input.value; val.textContent = input.value; render(); });
+      row.appendChild(label); row.appendChild(input); row.appendChild(val); controls.appendChild(row);
+    });
+
+    const hexOut = document.createElement('div'); hexOut.style.marginTop='8px'; hexOut.style.display='flex'; hexOut.style.gap='8px';
+    const hexText = document.createElement('input'); hexText.readOnly = true; hexText.className='btn'; hexText.style.flex='1'; hexText.style.textAlign='center';
+    const copyBtn = document.createElement('button'); copyBtn.className='btn primary'; copyBtn.textContent='Copy HEX'; copyBtn.addEventListener('click', ()=>{ navigator.clipboard.writeText(hexText.value).then(()=> copyBtn.textContent='Copied!'); setTimeout(()=>copyBtn.textContent='Copy HEX',900); });
+    hexOut.appendChild(hexText); hexOut.appendChild(copyBtn);
+    controls.appendChild(hexOut);
+
+    wrap.appendChild(preview); wrap.appendChild(controls); canvas.appendChild(wrap);
+
+    function render(){ const {r,g,b} = state; const hex = '#'+[r,g,b].map(x=> x.toString(16).padStart(2,'0')).join('').toUpperCase(); preview.style.background = `linear-gradient(135deg, rgba(${r},${g},${b},0.95), rgba(${255-r},${255-g},${255-b},0.85))`; hexText.value = hex; }
+    render();
+
+    return {
+      reset(){ state.r=120; state.g=80; state.b=200; wrap.querySelectorAll('input[type=range]').forEach((el,i)=>el.value=[120,80,200][i]); render(); },
+      destroy(){ /* nothing heavy */ },
+      toggle(){ }
+    }
+  }
+
+  // 4) Tiny Runner
+  function createRunner(){
+    const cvs = document.createElement('canvas'); cvs.style.width='100%'; cvs.style.height='100%'; canvas.appendChild(cvs);
+    const ctx = cvs.getContext('2d');
+    let DPR = window.devicePixelRatio || 1; let W,H;
+    function resize(){ W = cvs.clientWidth; H = cvs.clientHeight; cvs.width = Math.floor(W*DPR); cvs.height = Math.floor(H*DPR); ctx.scale(DPR,DPR); }
+    window.addEventListener('resize', resize); resize();
+
+    let player = {x:60,y:0,w:28,h:40,vy:0,onGround:false};
+    let speed = 3; let obstacles = []; let tick=0; let score=0; let paused=false;
+
+    function resetState(){ player.y = H-80-player.h; player.vy=0; player.onGround=true; obstacles=[]; score=0; tick=0; }
+    resetState();
+
+    function spawnObstacle(){ const h = 20 + Math.random()*40; obstacles.push({x:W+40,y:H-80-h,w:20,h}); }
+
+    function step(){ if(paused) return; tick++; if(tick%120===0) spawnObstacle(); score += 0.05; player.vy += 0.9; player.y += player.vy; if(player.y + player.h >= H-80){ player.y = H-80-player.h; player.vy = 0; player.onGround = true; } else player.onGround=false; obstacles.forEach(o=>o.x -= speed+ (score*0.02)); obstacles = obstacles.filter(o=> o.x+o.w> -50); // collision
+      for(const o of obstacles){ if(player.x < o.x+o.w && player.x+player.w>o.x && player.y < o.y+o.h && player.y+player.h > o.y){ // hit
+          resetState(); break; } }
+    }
+
+    function draw(){ ctx.clearRect(0,0,W,H);
+      // ground
+      ctx.fillStyle = '#052235'; ctx.fillRect(0,H-80,W,80);
+      // player
+      ctx.fillStyle = '#7c3aed'; ctx.fillRect(player.x, player.y, player.w, player.h);
+      // obstacles
+      ctx.fillStyle = '#06b6d4'; obstacles.forEach(o=> ctx.fillRect(o.x,o.y,o.w,o.h));
+      // score
+      ctx.fillStyle = '#cfe9ff'; ctx.font = '18px system-ui'; ctx.fillText('Score: ' + Math.floor(score), 16, 28);
+    }
+
+    function loop(){ step(); draw(); requestAnimationFrame(loop);} 
+    loop();
+
+    function jump(){ if(player.onGround){ player.vy = -14; player.onGround=false; } }
+
+    function keyHandler(e){ if(e.code==='Space'){ jump(); e.preventDefault(); } }
+    window.addEventListener('keydown', keyHandler);
+
+    return {
+      reset(){ resetState(); },
+      destroy(){ window.removeEventListener('keydown', keyHandler); canvas.removeChild(cvs); },
+      toggle(){ paused = !paused; }
+    }
+  }
+
+  // --- Loader ---
+  function loadToy(id){ if(currentToy && currentToy.destroy) currentToy.destroy(); clearCanvas();
+    currentToy = null;
+    if(id === 'particles') currentToy = createParticlesToy();
+    else if(id === 'soundpad') currentToy = createSoundPad();
+    else if(id === 'colormixer') currentToy = createColorMixer();
+    else if(id === 'runner') currentToy = createRunner();
+    else {
+      canvas.innerHTML = '<div style="color:var(--muted)">Toy not found</div>';
+    }
+  }
+
+  // default: load first
+  loadToy(toys[0].id);
+
+  </script>
+</body>
+</html>
